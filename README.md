@@ -179,6 +179,7 @@ called.
 
 `DssLitePsmBeam` lets a facilitator update `tin`, `tout` and `buf` of a single `DssLitePsm` instance without a
 governance spell, within boundaries set by governance. Governance must `rely` the beam on the `DssLitePsm` instance it manages.
+Since fee changes no longer require a spell, pending swaps can be affected at any time (see [No Slippage Protection](#2-no-slippage-protection)).
 
 Facilitators (`buds`) call `set(tin, tout, buf)` with the desired value for each parameter. A value equal to the
 current one leaves that parameter untouched (and unchecked). The whole call reverts if any of the changes violates a
@@ -197,21 +198,25 @@ Governance `file`s the constraints for each parameter, in the same precision as 
 | :--------- | :---------------------------------------------------------------------------------- |
 | `min`      | Minimum value a facilitator can set.                                                |
 | `max`      | Maximum value a facilitator can set. Cannot exceed `1 * WAD` (100%) for fees.       |
-| `step`     | Maximum change in a single update. While zero, the parameter cannot be updated.     |
+| `step`     | Maximum change in a single update, from the current value clamped to `[min, max]`. While zero, the parameter cannot be updated. |
 
-If the current value lies outside `[min, max]` (i.e.: governance has set it directly), the change is measured from the
-nearest bound.
+If the current value lies outside `[min, max]` (e.g.: governance has set it directly), the change is measured from the
+nearest bound. This means a facilitator can bring such a value back within the boundaries in a single call. To keep it,
+governance should also update the boundaries or set `step` to `0` for that parameter.
 
-There is also a cooldown shared by all parameters:
+There is also a cooldown shared by all parameters and all facilitators (so any call, even one that changes nothing,
+delays the next one by any facilitator; a single facilitator is expected):
 
 | Param | Unit    | Description                     |
 | :---- | :------ | :------------------------------ |
 | `tau` | s       | Cooldown between `set()` calls. |
-| `toc` | Unix ts | Last `set()` timestamp.         |
+| `toc` | Unix ts | Last `set()` timestamp. Starts at `0`, so the first `set()` can happen right after initialization. |
 
 ### Halted Flows
 
-`DssLitePsmMom` halts swaps by setting `tin` and/or `tout` to `HALTED`. The beam can neither cause nor undo that:
+`DssLitePsmMom` halts swaps by setting `tin` and/or `tout` to `HALTED`. The beam can neither cause nor undo that
+(though, depending on the boundaries, a facilitator can still stop some of the flows in practice, e.g. by setting
+`buf` to `0` or `tin`/`tout` close to `1 * WAD`):
 
 - `set()` reverts when it tries to change a fee whose current value is `HALTED`. Resuming swaps is up to governance.
 - `max` for fees cannot exceed `1 * WAD`, so `HALTED` is never within reach of a facilitator.
