@@ -15,6 +15,10 @@ Lightweight Peg Stability Module (LitePSM) implementation.
     - [2. No Slippage Protection](#2-no-slippage-protection)
     - [3. No Support for Upgradeable Gems](#3-no-support-for-upgradeable-gems)
     - [4. Emergency Shutdown](#4-emergency-shutdown)
+- [Bounded External Access (`DssLitePsmBeam`)](#bounded-external-access-dsslitepsmbeam)
+  - [Boundaries](#boundaries)
+  - [Halted Flows](#halted-flows)
+  - [Disabling the Beam](#disabling-the-beam)
 - [Contributing](#contributing)
 
 <!-- vim-markdown-toc -->
@@ -149,14 +153,16 @@ front-running transactions by bundling it with an optional liquidity increase (`
 
 #### 2. No Slippage Protection
 
-Swaps in `DssLitePsm` are generally not subject to slippage. The only exception is when there is a MakerDAO Governance
-proposal to increase the swapping fees `tin` and/or `tout`. That is done through an Executive Spell, which is an
-on-chain smart contract that can be permissionlessly _cast_ (executed) after following the Governance process.
+Swaps in `DssLitePsm` are generally not subject to slippage. The only exception is an increase of the swapping fees
+`tin` and/or `tout`. That can be done through an Executive Spell, which is an on-chain smart contract that can be
+permissionlessly _cast_ (executed) after following the Governance process, or, if a `DssLitePsmBeam` is in place, by
+a facilitator at any time, within the boundaries set by governance.
 
-If Alice sends a swap transaction and a spell increasing the fees is cast before her transaction, she will either pay
-more Dai when buying gems or receive less Dai when selling gems than the originally expected.
+If Alice sends a swap transaction and a fee increase lands before her transaction, she will either pay more Dai when
+buying gems or receive less Dai when selling gems than the originally expected.
 
-This is a highly unlikely scenario, but users or aggregators are able to handle this issue through a wrapper contract.
+Without a beam this is a highly unlikely scenario. In either case, users or aggregators are able to handle this issue
+through a wrapper contract.
 
 #### 3. No Support for Upgradeable Gems
 
@@ -170,6 +176,72 @@ previously supported, but we removed such restriction in this iteration.
 
 `DssLitePsm` assumes the ESM threshold is set large enough prior to its deployment, so Emergency Shutdown can never be
 called.
+
+## Bounded External Access (`DssLitePsmBeam`)
+
+`DssLitePsmBeam` lets a facilitator update `tin`, `tout` and `buf` of a single `DssLitePsm` instance without a
+governance spell, within boundaries set by governance. Governance must `rely` the beam on the `DssLitePsm` instance it manages.
+Since fee changes no longer require a spell, pending swaps can be affected at any time (see [No Slippage Protection](#2-no-slippage-protection)).
+
+Facilitators (`buds`) call `set(tin, tout, buf)` with the desired value for each parameter. A value equal to the
+current one leaves that parameter untouched (and unchecked). The whole call reverts if any of the changes violates a
+boundary.
+
+Since every call carries all 3 values, a facilitator transaction prepared before governance changes one of them would
+set it back to the stale value, as long as it is within the boundaries.
+
+Changing `buf` does not mint or burn Dai by itself: the permissionless `fill()` and `trim()` still need to be called.
+
+### Boundaries
+
+Governance `file`s the constraints for each parameter, in the same precision as the parameter itself (`wad`):
+
+| Constraint | Description                                                                         |
+| :--------- | :---------------------------------------------------------------------------------- |
+| `min`      | Minimum value a facilitator can set.                                                |
+| `max`      | Maximum value a facilitator can set. Cannot exceed `1 * WAD` (100%) for fees.       |
+| `step`     | Maximum change in a single update, from the current value clamped to `[min, max]`. While zero, the parameter cannot be updated. |
+
+If the current value lies outside `[min, max]` (e.g.: governance has set it directly), the change is measured from the
+nearest bound. This means a facilitator can bring such a value back within the boundaries in a single call. To keep it,
+governance should also update the boundaries or set `step` to `0` for that parameter.
+
+There is also a cooldown shared by all parameters and all facilitators (so any call, even one that changes nothing,
+delays the next one by any facilitator; a single facilitator is expected):
+
+| Param | Unit    | Description                     |
+| :---- | :------ | :------------------------------ |
+| `tau` | s       | Cooldown between `set()` calls. |
+| `toc` | Unix ts | Last `set()` timestamp. Starts at `0`, so the first `set()` can happen right after initialization. |
+
+### Halted Flows
+
+`DssLitePsmMom` halts swaps by setting `tin` and/or `tout` to `HALTED`. The beam can neither cause nor undo that
+(though, depending on the boundaries, a facilitator can still stop some of the flows in practice, e.g. by setting
+`buf` to `0` or `tin`/`tout` close to `1 * WAD`):
+
+- `set()` reverts when it tries to change a fee whose current value is `HALTED`. Resuming swaps is up to governance.
+- `max` for fees cannot exceed `1 * WAD`, so `HALTED` is never within reach of a facilitator.
+
+The parameters that are not halted can still be updated, by passing `HALTED` (`type(uint256).max`) for the halted
+ones, i.e. their current value.
+
+### Disabling the Beam
+
+Governance can disable the beam by any of:
+
+- `diss` every facilitator;
+- `file("tau", type(uint64).max)`, an unreachable cooldown;
+- `file(id, "step", 0)` for each parameter (or only the ones to be taken out of reach);
+- `deny` the beam on the `DssLitePsm` instance.
+
+All of the above are subject to the governance delay. The current `DssLitePsmMom` can only halt swaps: it cannot stop
+a facilitator from changing `buf` or the fee of a flow that is not halted.
+
+> **Note**
+> An upgrade of `DssLitePsmMom` could be considered, adding new functions to disable the beam (i.e.: filing an
+> unreachable `tau`) or to `diss` specific facilitators from it without the governance delay. The new mom would have to
+> be a ward of the beam.
 
 ## Contributing
 
