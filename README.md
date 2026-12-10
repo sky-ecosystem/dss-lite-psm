@@ -153,14 +153,16 @@ front-running transactions by bundling it with an optional liquidity increase (`
 
 #### 2. No Slippage Protection
 
-Swaps in `DssLitePsm` are generally not subject to slippage. The only exception is when there is a MakerDAO Governance
-proposal to increase the swapping fees `tin` and/or `tout`. That is done through an Executive Spell, which is an
-on-chain smart contract that can be permissionlessly _cast_ (executed) after following the Governance process.
+Swaps in `DssLitePsm` are generally not subject to slippage. The only exception is an increase of the swapping fees
+`tin` and/or `tout`. That can be done through an Executive Spell, which is an on-chain smart contract that can be
+permissionlessly _cast_ (executed) after following the Governance process, or, if a `DssLitePsmBeam` is in place, by
+a facilitator at any time, within the boundaries set by governance.
 
-If Alice sends a swap transaction and a spell increasing the fees is cast before her transaction, she will either pay
-more Dai when buying gems or receive less Dai when selling gems than the originally expected.
+If Alice sends a swap transaction and a fee increase lands before her transaction, she will either pay more Dai when
+buying gems or receive less Dai when selling gems than the originally expected.
 
-This is a highly unlikely scenario, but users or aggregators are able to handle this issue through a wrapper contract.
+Without a beam this is a highly unlikely scenario. In either case, users or aggregators are able to handle this issue
+through a wrapper contract.
 
 #### 3. No Support for Upgradeable Gems
 
