@@ -173,7 +173,8 @@ called.
 
 ## Contributing
 
-To be able to run the integration tests, you need to set the `ETH_RPC_URL` env var to a valid Mainnet node:
+The original integration tests fork Ethereum mainnet at block 20,384,902, before the first USDC migration.
+Set `ETH_RPC_URL` to an archive RPC that can serve this block.
 
 ```bash
 ETH_RPC_URL='...' forge test -vvv
