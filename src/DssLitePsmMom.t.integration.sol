@@ -16,6 +16,7 @@
 pragma solidity ^0.8.16;
 
 import "dss-test/DssTest.sol";
+import {PRE_MIGRATION_BLOCK} from "src/test/Fork.sol";
 import {DssInstance, MCD} from "dss-test/MCD.sol";
 import {DssLitePsmDeploy, DssLitePsmDeployParams, DssLitePsmInstance} from "./deployment/DssLitePsmDeploy.sol";
 import {DssLitePsmInitConfig, DssLitePsmInit} from "./deployment/DssLitePsmInit.sol";
@@ -61,7 +62,7 @@ contract DssLitePsmMomTest is DssTest {
     InitCaller caller;
 
     function setUp() public {
-        vm.createSelectFork("mainnet");
+        vm.createSelectFork("mainnet", PRE_MIGRATION_BLOCK);
 
         dss = MCD.loadFromChainlog(CHAINLOG);
 
