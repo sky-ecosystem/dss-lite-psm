@@ -190,7 +190,9 @@ boundary.
 Since every call carries all 3 values, a facilitator transaction prepared before governance changes one of them would
 set it back to the stale value, as long as it is within the boundaries.
 
-Changing `buf` does not mint or burn Dai by itself: the permissionless `fill()` and `trim()` still need to be called.
+Changing `buf` does not mint or burn Dai by itself: the permissionless `fill()` and `trim()` still need to be called,
+and minting remains bounded by the debt ceiling of the ilk, managed by AutoLine. The beam deliberately does
+not manage AutoLine, so its parameters are expected to be considered when setting the `buf` boundaries and `buf`.
 
 ### Boundaries
 
