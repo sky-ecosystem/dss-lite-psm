@@ -28,6 +28,23 @@ struct DssLitePsmInitConfig {
     address pocket;
 }
 
+/// @dev Constraints for a single `psm` parameter. All values in `wad`.
+struct DssLitePsmBeamParamConfig {
+    uint256 min;
+    uint256 max;
+    uint256 step; // Zero leaves the parameter out of reach of the facilitators.
+}
+
+struct DssLitePsmBeamInitConfig {
+    bytes32 psmKey; // Chainlog key from the existing `DssLitePsm` instance to be managed by the beam.
+    bytes32 beamKey; // Chainlog key to set for the beam.
+    address[] buds; // Facilitators allowed to call `set()`.
+    uint256 tau; // Cooldown period between `set()` calls. [seconds]
+    DssLitePsmBeamParamConfig tin;
+    DssLitePsmBeamParamConfig tout;
+    DssLitePsmBeamParamConfig buf;
+}
+
 interface DssLitePsmLike {
     function daiJoin() external view returns (address);
     function file(bytes32, address) external;
@@ -36,6 +53,14 @@ interface DssLitePsmLike {
     function kiss(address) external;
     function pocket() external view returns (address);
     function rely(address) external;
+}
+
+interface DssLitePsmBeamLike {
+    function psm() external view returns (address);
+    function toc() external view returns (uint128);
+    function file(bytes32, uint256) external;
+    function file(bytes32, bytes32, uint256) external;
+    function kiss(address) external;
 }
 
 interface DssLitePsmMomLike {
@@ -141,5 +166,45 @@ library DssLitePsmInit {
         dss.chainlog.setAddress(cfg.psmKey, inst.litePsm);
         dss.chainlog.setAddress(cfg.psmMomKey, inst.mom);
         dss.chainlog.setAddress(cfg.pocketKey, cfg.pocket);
+    }
+
+    /**
+     * @dev Initializes a DssLitePsmBeam instance for an existing DssLitePsm.
+     * @param dss The DSS instance.
+     * @param beam The DssLitePsmBeam instance.
+     * @param cfg The init config.
+     */
+    function initBeam(DssInstance memory dss, address beam, DssLitePsmBeamInitConfig memory cfg) internal {
+        address psm = dss.chainlog.getAddress(cfg.psmKey);
+
+        // Sanity checks
+        require(DssLitePsmBeamLike(beam).psm() == psm, "DssLitePsmInit/beam-psm-mismatch");
+        require(DssLitePsmBeamLike(beam).toc() == 0, "DssLitePsmInit/beam-toc-not-zero");
+
+        // 1. Allow `beam` to file `tin`, `tout` and `buf` on `psm`.
+        DssLitePsmLike(psm).rely(beam);
+
+        // 2. Set the constraints for each parameter.
+        _fileBeam(beam, "tin", cfg.tin);
+        _fileBeam(beam, "tout", cfg.tout);
+        _fileBeam(beam, "buf", cfg.buf);
+
+        // 3. Set the cooldown period.
+        DssLitePsmBeamLike(beam).file("tau", cfg.tau);
+
+        // 4. Authorize the facilitators.
+        for (uint256 i = 0; i < cfg.buds.length; i++) {
+            DssLitePsmBeamLike(beam).kiss(cfg.buds[i]);
+        }
+
+        // 5. Add `beam` to the chainlog.
+        dss.chainlog.setAddress(cfg.beamKey, beam);
+    }
+
+    /// @dev `max` goes first, as `min <= max` must hold after each call.
+    function _fileBeam(address beam, bytes32 id, DssLitePsmBeamParamConfig memory p) private {
+        DssLitePsmBeamLike(beam).file(id, "max", p.max);
+        DssLitePsmBeamLike(beam).file(id, "min", p.min);
+        DssLitePsmBeamLike(beam).file(id, "step", p.step);
     }
 }

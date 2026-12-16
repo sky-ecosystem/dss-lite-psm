@@ -18,6 +18,7 @@ pragma solidity ^0.8.16;
 import {ScriptTools} from "dss-test/ScriptTools.sol";
 import {DssLitePsm} from "src/DssLitePsm.sol";
 import {DssLitePsmMom} from "src/DssLitePsmMom.sol";
+import {DssLitePsmBeam} from "src/DssLitePsmBeam.sol";
 import {DssLitePsmInstance} from "./DssLitePsmInstance.sol";
 
 struct DssLitePsmDeployParams {
@@ -29,6 +30,12 @@ struct DssLitePsmDeployParams {
     address pocket;
 }
 
+struct DssLitePsmBeamDeployParams {
+    address deployer;
+    address owner;
+    address psm;
+}
+
 library DssLitePsmDeploy {
     function deploy(DssLitePsmDeployParams memory p) internal returns (DssLitePsmInstance memory r) {
         r.litePsm = address(new DssLitePsm(p.ilk, p.gem, p.daiJoin, p.pocket));
@@ -36,5 +43,11 @@ library DssLitePsmDeploy {
 
         ScriptTools.switchOwner(r.litePsm, p.deployer, p.owner);
         DssLitePsmMom(r.mom).setOwner(p.owner);
+    }
+
+    function deployBeam(DssLitePsmBeamDeployParams memory p) internal returns (address beam) {
+        beam = address(new DssLitePsmBeam(p.psm));
+
+        ScriptTools.switchOwner(beam, p.deployer, p.owner);
     }
 }
